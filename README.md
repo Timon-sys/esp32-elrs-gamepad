@@ -26,6 +26,7 @@ Tested with a Jumper T-Pro S (internal ELRS module, 25 mW), an ESP32-S3 Zero boa
 - Other packet rates do not work. The slow LoRa modes do not fit in the sample buffer, and the F500/F1000 modes use FLRC instead of LoRa.
 - It only receives. The remote gets no telemetry and shows no connection.
 - There is no binding. The receiver follows the first ELRS remote it can decode, so another remote nearby can take over.
+- The board gets hot. The chip sensor read 83 °C while receiving, and a thermal camera showed up to 73 °C on the board. Do not touch it while it runs and do not put it in a closed case.
 - Use it for simulators only. Do not control a real aircraft or anything else that moves with it.
 
 ## Install
@@ -68,7 +69,7 @@ A button turns on when its channel is above +30% and off again below +20%.
 
 If the LED is not green, move the board away from the PC case and monitor, or point the remote at it.
 
-`tools/viewer.py` shows all channels and the signal quality. It needs `pip install pyserial`.
+`tools/viewer.py` shows all channels, the signal quality and the chip temperature. It needs `pip install pyserial`.
 
 ## Build
 

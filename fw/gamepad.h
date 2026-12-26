@@ -8,6 +8,7 @@
 #include "class/cdc/cdc_device.h"
 #include "esp_system.h"
 #include "esp_mac.h"
+#include "driver/temperature_sensor.h"
 #include "esp_rom_sys.h"
 #include "rom/rtc.h"
 #include "soc/rtc_cntl_reg.h"
@@ -42,9 +43,12 @@ static void pad_kick(void) {
 }
 void tud_hid_report_complete_cb(uint8_t i, const uint8_t *r, uint16_t n) { (void)i; (void)r; (void)n; pad_kick(); }
 static volatile uint32_t pad_beat; static volatile bool session;
+static volatile int8_t pad_temp = -128; static temperature_sensor_handle_t pad_tsens;
 static void pad_watchdog(void *arg) { /* receiver loop stuck for 2 s: hard reset */
     static uint32_t last, same; (void)arg; same = pad_beat == last ? same + 1 : 0; last = pad_beat;
     if (same >= 8) esp_rom_software_reset_system();
+    static uint32_t n; float c; /* chip temperature every 2 s */
+    if (pad_tsens && !(n++ & 7) && temperature_sensor_get_celsius(pad_tsens, &c) == ESP_OK) pad_temp = (int8_t)(c + .5f);
 }
 static void pad_bootloader(void) {
     session = false; tud_disconnect(); vTaskDelay(pdMS_TO_TICKS(30)); /* let the second core go idle first */
@@ -58,6 +62,8 @@ static void pad_init(void) {
     tinyusb_config_t c = {.port = TINYUSB_PORT_FULL_SPEED_0, .task = {.size = 4096, .priority = 6, .xCoreID = 1},
         .descriptor = {.device = &pad_dev, .string = pad_str, .string_count = 6, .full_speed_config = pad_cfg}};
     ESP_ERROR_CHECK(tinyusb_driver_install(&c));
+    temperature_sensor_config_t tc = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
+    if (temperature_sensor_install(&tc, &pad_tsens) == ESP_OK && temperature_sensor_enable(pad_tsens) != ESP_OK) pad_tsens = NULL;
     esp_timer_handle_t t; const esp_timer_create_args_t a = {.callback = pad_watchdog, .name = "wd"};
     ESP_ERROR_CHECK(esp_timer_create(&a, &t)); ESP_ERROR_CHECK(esp_timer_start_periodic(t, 250000));
 }

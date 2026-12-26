@@ -13,19 +13,21 @@
 #ifdef ELRS_GAMEPAD
 #include "gamepad.h"
 #define ELRS_STOP() false
+#define CHIP_TEMP() pad_temp
 #define ELRS_SEND(f) pad_frame(f, sizeof *(f))
 #define ELRS_REPLY(t) ((void)0)
 #else
 #define pad_update(c, s, ok) ((void)0)
+#define CHIP_TEMP() (-128)
 #define ELRS_STOP() usb_serial_jtag_ll_rxfifo_data_available()
 #define ELRS_SEND(f) burst_serial_try_send(f, sizeof *(f))
 #define ELRS_REPLY(t) reply(t)
 #endif
 typedef struct __attribute__((packed)) {
     uint8_t magic[2]; uint16_t seq; int16_t ch[16]; uint16_t seen; /* channels received so far */
-    uint8_t mode, lq; int8_t snr, level; int16_t df10; uint16_t rate, proc_us, lead_us; uint32_t good, slots; uint8_t armed, state, resync, gain, sum;
+    uint8_t mode, lq; int8_t snr, level; int16_t df10; uint16_t rate, proc_us, lead_us; uint32_t good, slots; uint8_t armed, state, resync, gain; int8_t temp; uint8_t sum; /* temp: chip in C, -128 unknown */
 } elrs_frame_t;
-_Static_assert(sizeof(elrs_frame_t) == 63, "frame size");
+_Static_assert(sizeof(elrs_frame_t) == 64, "frame size");
 
 /* Wait for CPU cycle `at` (0: now), capture n samples into IQ_BUFFER, return the start cycle. */
 static IRAM_ATTR uint32_t elrs_capture(unsigned n, uint32_t at, bool timed) {
@@ -131,7 +133,7 @@ static bool elrs_command(const char *line) {
     if (!worker) xTaskCreatePinnedToCore(elrs_worker, "elrs", 4096, NULL, 5, &worker, 1);
     own_agc = gain_mode == GAIN_HARDWARE; rx_filter = rx_bandwidth_dcap(0); prepare_rx(); ELRS_REPLY("ELRS 1\n"); rx_filter_apply(); session = true; xTaskNotifyGive(worker);
     static elrs_auth_t auth[2]; memset(auth, 0, sizeof auth);
-    static elrs_frame_t fr; memset(&fr, 0, sizeof fr); static int16_t chv[16]; memset(chv, 0, sizeof chv); fr.magic[0] = 0xE1; fr.magic[1] = 0x25;
+    static elrs_frame_t fr; memset(&fr, 0, sizeof fr); static int16_t chv[16]; memset(chv, 0, sizeof chv); fr.magic[0] = 0xE1; fr.magic[1] = 0x25; fr.temp = -128;
     const uint32_t *y = IQ_BUFFER; ed_sync_t s; ed_raw_t raw; float df = 0; int mode = 0; unsigned acq_n = 0;
     int64_t t0 = esp_timer_get_time(), rate_t = t0; uint32_t rate_c = 0; float snr = 0, lvl = 0; int64_t lost_at = 0;
     while (!ELRS_STOP() && (!ms || esp_timer_get_time() - t0 < ms * 1000LL)) {
@@ -144,7 +146,7 @@ static bool elrs_command(const char *line) {
         pad_update(chv, fr.seen, false);
         led_status(0, 0, 0, false, lost_at);
         fr.state = 0; fr.lq = 0; fr.slots = acq_n++;
-        if (!got) { if (!(acq_n & 3)) { fr.seq++; fr.rate = 0; uint8_t x = 0; for (int k = 0; k < 62; k++) x += ((uint8_t *)&fr)[k]; fr.sum = x; ELRS_SEND(&fr); vTaskDelay(1); } continue; }
+        if (!got) { if (!(acq_n & 3)) { fr.seq++; fr.temp = CHIP_TEMP(); fr.rate = 0; uint8_t x = 0; for (int k = 0; k < (int)sizeof fr - 1; k++) x += ((uint8_t *)&fr)[k]; fr.sum = x; ELRS_SEND(&fr); vTaskDelay(1); } continue; }
         df = ed_grid_err(s.f);
         /* ---- track; try the last mode first, then the other one ---- */
         uint32_t base = at + (uint32_t)(s.t0 * CPS); bool locked = false;
@@ -184,7 +186,7 @@ static bool elrs_command(const char *line) {
                     fr.ch[0] = seen; fr.ch[1] = tries; fr.ch[2] = trk; fr.ch[3] = lrintf(s.t0 * 10); fr.ch[4] = lrintf(s.q * 1000); fr.ch[5] = lrintf(s.f / 1000);
                     fr.ch[6] = a->crc.top; fr.ch[7] = idx; memcpy(&fr.ch[8], raw.b, 13); fr.ch[15] = lrintf((per / 240.f - (mode ? 3003 : 2000)) * 1000);
                 }
-                if (ok || !a->known || !(idx & 31)) { fr.seq++; uint8_t x = 0; for (int k = 0; k < 62; k++) x += ((uint8_t *)&fr)[k]; fr.sum = x; ELRS_SEND(&fr); }
+                if (ok || !a->known || !(idx & 31)) { fr.seq++; fr.temp = CHIP_TEMP(); uint8_t x = 0; for (int k = 0; k < (int)sizeof fr - 1; k++) x += ((uint8_t *)&fr)[k]; fr.sum = x; ELRS_SEND(&fr); }
                 pad_update(chv, fr.seen, ok && !(raw.b[0] & 3));
                 if (!(idx & 15)) led_status(fr.state, mode, sum, fr.armed, lost_at);
                 if (tries == 24 && seen < 10) break;                    /* wrong mode or lost */

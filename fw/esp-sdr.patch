@@ -25,7 +25,7 @@ index 1b19d83..0e41084 100644
 +endif()
  project(esp_sdr)
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
-index bb82010..d416e11 100644
+index bb82010..b42dafb 100644
 --- a/main/CMakeLists.txt
 +++ b/main/CMakeLists.txt
 @@ -65,9 +65,16 @@ if(IDF_TARGET STREQUAL "esp32c61" OR IDF_TARGET STREQUAL "esp32s31")
@@ -34,7 +34,7 @@ index bb82010..d416e11 100644
  
 +idf_build_get_property(gamepad ELRS_GAMEPAD)
 +if(gamepad)
-+    list(APPEND dependencies esp_tinyusb)
++    list(APPEND dependencies esp_tinyusb esp_driver_tsens)
 +endif()
 +if(IDF_TARGET STREQUAL "esp32s3")
 +    list(APPEND sources "../../fw/elrs_dec.c")

@@ -4,14 +4,14 @@ import os, struct, sys, time
 import serial
 from serial.tools import list_ports
 
-FMT = '<2sH16hHBBbbhHHHIIBBBBB'
+FMT = '<2sH16hHBBbbhHHHIIBBBBbB'
 SIZE = struct.calcsize(FMT)
 STATE = ['SEARCHING', 'SYNCED, learning checksum', 'LOCKED']
 MODE = ['500Hz', '333Hz Full']
 
 
 def draw(f, first):
-    ch, (seen, mode, lq, snr, level, df, rate, proc, lead, good, slots, armed, state, resync, gain) = f[2:18], f[18:33]
+    ch, (seen, mode, lq, snr, level, df, rate, proc, lead, good, slots, armed, state, resync, gain, temp) = f[2:18], f[18:34]
     out = []
     for i, c in enumerate(ch):
         if seen >> i & 1:
@@ -20,7 +20,7 @@ def draw(f, first):
         else:
             out.append(f'CH{i + 1:<2} not received')
     out += ['', f'{STATE[state]:<26} {MODE[mode]}   updates {rate}/s   link quality {lq}%',
-            f'SNR {snr} dB   level {level} dBFS   gain {gain}   armed {"yes" if armed else "no"}   decode {proc} us']
+            f'SNR {snr} dB   level {level} dBFS   gain {gain}   armed {"yes" if armed else "no"}   decode {proc} us   chip {temp if temp > -128 else "?"} C']
     sys.stdout.write(('' if first else f'\x1b[{len(out)}A') + ''.join(l + '\x1b[K\n' for l in out))
     sys.stdout.flush()
 
