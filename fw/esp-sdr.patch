@@ -1,0 +1,115 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1b19d83..0e41084 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -6,6 +6,11 @@ if(IDF_TARGET STREQUAL "esp32s2")
+     list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/platform/esp32s2/esp_usb_cdc_rom_console")
+ endif()
+ 
++option(ELRS_GAMEPAD "Standalone ELRS receiver as USB game controller" OFF)
++if(ELRS_GAMEPAD)
++    list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../fw/components/esp_tinyusb")
++endif()
++
+ option(ESP_SDR_STREAMING "Build the S31 Ethernet/high-speed USB receiver" OFF)
+ if(ESP_SDR_STREAMING)
+     if(NOT IDF_TARGET STREQUAL "esp32s31")
+@@ -18,4 +23,9 @@ endif()
+ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+ idf_build_set_property(MINIMAL_BUILD ON)
+ idf_build_set_property(ESP_SDR_STREAMING "${ESP_SDR_STREAMING}")
++idf_build_set_property(ELRS_GAMEPAD "${ELRS_GAMEPAD}")
++if(ELRS_GAMEPAD) # keep local paths out of the firmware file
++    get_filename_component(elrs_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
++    idf_build_set_property(COMPILE_OPTIONS "-fmacro-prefix-map=${elrs_root}/=/" APPEND)
++endif()
+ project(esp_sdr)
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index bb82010..d416e11 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -65,9 +65,16 @@ if(IDF_TARGET STREQUAL "esp32c61" OR IDF_TARGET STREQUAL "esp32s31")
+     list(APPEND sources "common/burst_gain_table.c")
+ endif()
+ 
++idf_build_get_property(gamepad ELRS_GAMEPAD)
++if(gamepad)
++    list(APPEND dependencies esp_tinyusb)
++endif()
++if(IDF_TARGET STREQUAL "esp32s3")
++    list(APPEND sources "../../fw/elrs_dec.c")
++endif()
+ idf_component_register(SRCS "${receiver}" ${sources}
+     LDFRAGMENTS ${fragments}
+-    PRIV_INCLUDE_DIRS "common" ${target_includes} "diagnostics"
++    PRIV_INCLUDE_DIRS "../../fw" "common" ${target_includes} "diagnostics"
+     REQUIRES ${dependencies})
+ 
+ # Regenerate at build time (not only CMake configure time). The embedded record
+@@ -114,3 +121,10 @@ endif()
+ if(IDF_TARGET STREQUAL "esp32h2")
+     target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=write_gain_mem")
+ endif()
++
++if(gamepad)
++    target_compile_definitions(${COMPONENT_LIB} PRIVATE ELRS_GAMEPAD=1)
++    if(ELRS_AETR) # throttle on CH3 instead of CH2, only matters on signal loss
++        target_compile_definitions(${COMPONENT_LIB} PRIVATE ELRS_AETR=1)
++    endif()
++endif()
+diff --git a/main/targets/esp32s3/receiver.c b/main/targets/esp32s3/receiver.c
+index 6b042aa..c0c76f1 100644
+--- a/main/targets/esp32s3/receiver.c
++++ b/main/targets/esp32s3/receiver.c
+@@ -452,7 +452,9 @@ static bool ring_command(const char *line) {
+ #define BURST_MAX_RATE 6
+ #include "burst_commands.h"
+ 
++#include "elrs_cmd.h"
+ static void handle_command(char *line) {
++    if (elrs_command(line)) return;
+     if (burst_version_command(line)) return;
+     if (burst_gpio_command(line)) return;
+ #ifdef FILTER_REGISTER_PROBE
+@@ -518,8 +520,10 @@ void app_main(void) {
+         e = nvs_flash_init();
+     }
+     ESP_ERROR_CHECK(e);
++#ifndef ELRS_GAMEPAD
+     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 8192};
+     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
++#endif
+     ESP_ERROR_CHECK(esp_event_loop_create_default());
+     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+@@ -531,10 +535,17 @@ void app_main(void) {
+     ESP_ERROR_CHECK(esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE));
+     prepare_rx();
+     esp_log_level_set("*", ESP_LOG_NONE);
++#ifdef ELRS_GAMEPAD
++    pad_init();
++    frequency_mhz = 2440; rx_ready = false;
++    for (;;) elrs_command("ELRS 0");
++#endif
+     /* USB may be unplugged when the host uses the UART bridge. */
+     (void)usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
+     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
+     burst_serial_init();
++#if CONFIG_FREERTOS_UNICORE /* the ELRS build uses the second core for its own task */
+     ring_capture_init();
++#endif
+     burst_serial_serve(handle_command);
+ }
+diff --git a/sdkconfig.defaults.esp32s3 b/sdkconfig.defaults.esp32s3
+index 9d8f7b0..db29560 100644
+--- a/sdkconfig.defaults.esp32s3
++++ b/sdkconfig.defaults.esp32s3
+@@ -18,7 +18,7 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+ # CONFIG_ESP_WIFI_AMPDU_TX_ENABLED is not set
+ # CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
+ 
+-CONFIG_FREERTOS_UNICORE=y
++# CONFIG_FREERTOS_UNICORE is not set
+ # RING/SPEC runs keep interrupts masked for the whole run (main/common/ring_capture.c).
+ # CONFIG_ESP_INT_WDT is not set
+ # CONFIG_ESP_TASK_WDT_EN is not set
