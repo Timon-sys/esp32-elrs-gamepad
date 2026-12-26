@@ -10,12 +10,14 @@ The small board on the USB cable is the whole receiver. Its green LED means it i
 
 ## What works
 
-| Packet rate | Channels | Good packets | Stick updates per second |
-|---|---|---|---|
-| 500Hz | 12 | up to 97% | up to 485 |
-| 333Hz Full (16ch) | 16 | up to 97% | about 320 |
+| Packet rate | Channels | Good packets | Stick updates per second | Added delay |
+|---|---|---|---|---|
+| 500Hz | 12 | up to 97% | up to 485 | about 3 ms |
+| 333Hz Full (16ch) | 16 | up to 97% | about 320 | about 6 ms |
 
 These numbers are from one remote and one board on the same desk. With a weaker signal, reception dropped to about 70% in the 333 Hz mode.
+
+The added delay compares the receiver with the same remote connected by USB cable at the same time, median of 42 stick movements per mode. The slowest movement was 7 ms behind the cable at 500 Hz and 15 ms at 333 Hz. CH13 to CH16 are decoded but have not been tested with a moving switch.
 
 Tested with a Jumper T-Pro S (internal ELRS module, 25 mW), a Waveshare ESP32-S3 Zero, Windows 11 and Uncrashed.
 

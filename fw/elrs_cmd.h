@@ -152,7 +152,7 @@ static bool elrs_command(const char *line) {
             const int nb = mode ? 13 : 8, nsym = mode ? 21 : 13;
             const unsigned n = (unsigned)((4.25f + nsym) * ED_NS) + LEAD + 90;
             float per = mode ? 3003 * 240.f : 2000 * 240.f, frac = 0; uint32_t next = base, idx = 0; elrs_auth_t *a = &auth[mode];
-            uint8_t ring[100] = {0}; int rp = 0, sum = 0, seen = 0, tries = 0, dry = 0;
+            uint8_t ring[100] = {0}; int rp = 0, sum = 0, seen = 0, tries = 0, dry = 0, hits = 0, bad = 0;
             #define ADV() do { float f_ = per + frac; uint32_t w_ = (uint32_t)f_; frac = f_ - w_; next += w_; idx++; } while (0)
             while (!ELRS_STOP() && (!ms || esp_timer_get_time() - t0 < ms * 1000LL)) {
                 int skipped = -1;
@@ -170,6 +170,7 @@ static bool elrs_command(const char *line) {
                 } else dry++;
                 for (int k = 0; k <= skipped && k < 100; k++) { int v = ok && k == skipped; sum += v - ring[rp]; ring[rp] = v; rp = (rp + 1) % 100; }
                 fr.slots += skipped + 1;
+                if (ok) { hits++; bad = 0; } else bad++;
                 if (ok) {
                     lost_at = 0; fr.good++; rate_c++; if (!fr.good || lvl == 0) { snr = raw.snr; lvl = raw.level; } snr += .1f * (raw.snr - snr); lvl += .1f * (raw.level - lvl);
                     if (!(raw.b[0] & 3)) { int16_t c[16]; int m = ed_channels(raw.b, nb, c); for (int k = 0; k < 16; k++) if (m >> k & 1) chv[k] = c[k]; memcpy(fr.ch, chv, sizeof chv); fr.seen |= m; fr.armed = mode ? raw.b[0] >> 7 : raw.b[6] >> 7; }
@@ -178,7 +179,7 @@ static bool elrs_command(const char *line) {
                 int64_t now = esp_timer_get_time(); if (now - rate_t >= 1000000) { fr.rate = rate_c; rate_c = 0; rate_t = now; }
                 if (!(idx & 63)) { if (lvl > -5) elrs_gain(gain_code - 4); else if (lvl < -18) elrs_gain(gain_code + 4); }
                 if (dry && !(dry % 12)) elrs_gain(gain_code + 4);
-                fr.gain = gain_code; fr.state = a->known ? 2 : 1; fr.mode = mode; fr.lq = sum; fr.snr = lrintf(snr); fr.level = lrintf(lvl); fr.df10 = lrintf(df / 10);
+                fr.gain = gain_code; fr.state = a->known && hits ? 2 : 1; fr.mode = mode; fr.lq = sum; fr.snr = lrintf(snr); fr.level = lrintf(lvl); fr.df10 = lrintf(df / 10);
                 if (!a->known) { /* debug values while not locked */
                     fr.ch[0] = seen; fr.ch[1] = tries; fr.ch[2] = trk; fr.ch[3] = lrintf(s.t0 * 10); fr.ch[4] = lrintf(s.q * 1000); fr.ch[5] = lrintf(s.f / 1000);
                     fr.ch[6] = a->crc.top; fr.ch[7] = idx; memcpy(&fr.ch[8], raw.b, 13); fr.ch[15] = lrintf((per / 240.f - (mode ? 3003 : 2000)) * 1000);
@@ -187,9 +188,11 @@ static bool elrs_command(const char *line) {
                 pad_update(chv, fr.seen, ok && !(raw.b[0] & 3));
                 if (!(idx & 15)) led_status(fr.state, mode, sum, fr.armed, lost_at);
                 if (tries == 24 && seen < 10) break;                    /* wrong mode or lost */
-                if (dry > 60) { if (a->known) lost_at = esp_timer_get_time(); break; }
+                /* the wrong rate still hits a packet now and then, so valid packets decide: 24 tries at the start, 100 later */
+                if (a->known && bad >= (hits ? 100 : 24)) { if (hits) lost_at = esp_timer_get_time(); break; }
+                if (dry > 60) { if (a->known && hits) lost_at = esp_timer_get_time(); break; }
                 if (!a->known && tries > 150) { memset(a, 0, sizeof *a); break; } /* synced but no valid checksum: sync again */
-                locked = a->known;
+                locked = a->known && hits;
                 if (!(idx & 1023) && rx_recalibration_stale()) { rx_filter_restore(); prepare_rx(); rx_filter_apply(); }
             }
             if (locked) break;
