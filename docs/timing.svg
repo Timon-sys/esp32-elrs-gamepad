@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 312" width="860" height="312" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="860" height="312" rx="10" fill="#fbfbfd" stroke="#d5d8de"/>
+<text x="20" y="30" font-size="16" fill="#1f2430" text-anchor="start" font-weight="bold">Timing at 500Hz: one packet every 2 ms</text>
+<text x="120" y="78" font-size="12.5" fill="#4a5160" text-anchor="end" font-weight="normal">Remote sends</text>
+<text x="120" y="128" font-size="12.5" fill="#4a5160" text-anchor="end" font-weight="normal">ESP32 records</text>
+<text x="120" y="178" font-size="12.5" fill="#4a5160" text-anchor="end" font-weight="normal">Both cores decode</text>
+<text x="120" y="228" font-size="12.5" fill="#4a5160" text-anchor="end" font-weight="normal">USB report</text>
+<rect x="130.0" y="58" width="95.5" height="30" rx="3" fill="#9db4d6"/>
+<rect x="226.5" y="58" width="28.3" height="30" rx="3" fill="#5b7fb8"/>
+<rect x="255.8" y="58" width="88.6" height="30" rx="3" fill="#2f9e62"/>
+<rect x="345.4" y="58" width="47.2" height="30" rx="3" fill="#c9cdd6"/>
+<rect x="225.0" y="108" width="120.3" height="30" rx="3" fill="#e08a2c"/>
+<rect x="346.3" y="158" width="163.5" height="30" rx="3" fill="#8a63c9"/>
+<rect x="512.4" y="208" width="6.0" height="30" rx="3" fill="#d14b4b"/>
+<rect x="480.0" y="58" width="95.5" height="30" rx="3" fill="#9db4d6"/>
+<rect x="576.5" y="58" width="28.3" height="30" rx="3" fill="#5b7fb8"/>
+<rect x="605.8" y="58" width="88.6" height="30" rx="3" fill="#2f9e62"/>
+<rect x="695.4" y="58" width="47.2" height="30" rx="3" fill="#c9cdd6"/>
+<rect x="575.0" y="108" width="120.3" height="30" rx="3" fill="#e08a2c"/>
+<rect x="696.3" y="158" width="123.9" height="30" rx="3" fill="#8a63c9"/>
+<line x1="130.0" y1="50" x2="130.0" y2="246" stroke="#b9bfca" stroke-dasharray="3 4"/>
+<text x="130.0" y="262" font-size="12" fill="#4a5160" text-anchor="middle" font-weight="normal">0 ms</text>
+<line x1="305.0" y1="50" x2="305.0" y2="246" stroke="#b9bfca" stroke-dasharray="3 4"/>
+<text x="305.0" y="262" font-size="12" fill="#4a5160" text-anchor="middle" font-weight="normal">1 ms</text>
+<line x1="480.0" y1="50" x2="480.0" y2="246" stroke="#b9bfca" stroke-dasharray="3 4"/>
+<text x="480.0" y="262" font-size="12" fill="#4a5160" text-anchor="middle" font-weight="normal">2 ms</text>
+<line x1="655.0" y1="50" x2="655.0" y2="246" stroke="#b9bfca" stroke-dasharray="3 4"/>
+<text x="655.0" y="262" font-size="12" fill="#4a5160" text-anchor="middle" font-weight="normal">3 ms</text>
+<line x1="830.0" y1="50" x2="830.0" y2="246" stroke="#b9bfca" stroke-dasharray="3 4"/>
+<text x="830.0" y="262" font-size="12" fill="#4a5160" text-anchor="middle" font-weight="normal">4 ms</text>
+<rect x="20.0" y="282" width="12.0" height="12" rx="3" fill="#9db4d6"/>
+<text x="37" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">preamble</text>
+<rect x="125.0" y="282" width="12.0" height="12" rx="3" fill="#5b7fb8"/>
+<text x="142" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">sync</text>
+<rect x="204.0" y="282" width="12.0" height="12" rx="3" fill="#2f9e62"/>
+<text x="221" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">stick data</text>
+<rect x="315.0" y="282" width="12.0" height="12" rx="3" fill="#c9cdd6"/>
+<text x="332" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">error correction, not needed</text>
+<rect x="538.0" y="282" width="12.0" height="12" rx="3" fill="#e08a2c"/>
+<text x="555" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">0.7 ms recording</text>
+<rect x="689.0" y="282" width="12.0" height="12" rx="3" fill="#8a63c9"/>
+<text x="706" y="293" font-size="12" fill="#1f2430" text-anchor="start" font-weight="normal">0.94 ms decoding</text>
+</svg>

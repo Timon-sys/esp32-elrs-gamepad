@@ -6,7 +6,7 @@ The ESP32 has no LoRa support. [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) fr
 
 <img src="docs/photo.jpg" alt="ESP32-S3 Zero with a green LED held above a Jumper T-Pro S remote" width="450">
 
-The small board on the USB cable is the whole receiver. Its green LED means it is connected to the remote.
+The small board on the USB cable is the whole receiver. Its green LED means it receives the remote well.
 
 ## What works
 
@@ -19,7 +19,7 @@ These numbers are from one remote and one board on the same desk. With a weaker 
 
 The added delay compares the receiver with the same remote connected by USB cable at the same time, median of 42 stick movements per mode. The slowest movement was 7 ms behind the cable at 500 Hz and 15 ms at 333 Hz. CH13 to CH16 are decoded but have not been tested with a moving switch.
 
-Tested with a Jumper T-Pro S (internal ELRS module, 25 mW), a Waveshare ESP32-S3 Zero, Windows 11 and Uncrashed.
+Tested with a Jumper T-Pro S (internal ELRS module, 25 mW), an ESP32-S3 Zero board, Windows 11 and Uncrashed.
 
 ## Limits
 
@@ -42,7 +42,7 @@ Tested with a Jumper T-Pro S (internal ELRS module, 25 mW), a Waveshare ESP32-S3
 4. Unplug the board and plug it in again.
 5. Set the remote to 500Hz or 333Hz Full and turn it on. The board shows up as the game controller "ELRS SDR Receiver".
 
-The board needs at least 2 MB of flash. The status LED uses GPIO21, as on the ESP32-S3 Zero.
+The board needs at least 2 MB of flash. The status LED uses GPIO21, as on the ESP32-S3 Zero. If red and green are swapped on your board, swap `r` and `g` in `led_rgb()` in `fw/elrs_cmd.h` and build it yourself.
 
 ## Controls
 
@@ -55,13 +55,15 @@ The board needs at least 2 MB of flash. The status LED uses GPIO21, as on the ES
 
 If no valid packet arrives for 0.3 seconds, throttle goes to minimum, the other sticks go to the center and arm turns off.
 
+A button turns on when its channel is above +30% and off again below +20%.
+
 ## LED
 
 | Color | Meaning |
 |---|---|
 | Blinking blue | searching |
 | Yellow | signal found, checking packets |
-| Green to red | connected, green is 95% good packets or more, red is 50% or less |
+| Green to red | receiving, green is 95% good packets or more, red is 50% or less |
 | Fast blinking red | signal just lost |
 
 If the LED is not green, move the board away from the PC case and monitor, or point the remote at it.
@@ -83,9 +85,25 @@ To flash a new version without the BOOT button, send the letter `B` to the board
 
 ## How it works
 
-The remote hops over 80 channels between 2400.4 and 2479.4 MHz. The receiver stays on 2440 MHz with its analog filter wide open and samples at 16 MS/s, so the whole band folds into the recording and it does not have to hop. Each recording holds about 1 ms, which is enough for the preamble and the data symbols of one packet. The extra error correction symbols are skipped, and the ELRS checksum decides if a packet is valid.
+```mermaid
+flowchart LR
+    A["Remote<br/>ELRS 2.4 GHz"] -->|radio| B
+    subgraph S3 ["ESP32-S3"]
+        B["Wi-Fi radio<br/>raw samples, 16 MS/s"] --> C["Find and track<br/>packets"]
+        C --> D["LoRa decoder<br/>on both cores"]
+        D --> E["ELRS checksum<br/>and channels"]
+        E --> F["USB game controller"]
+    end
+    F -->|USB| G["Simulator"]
+```
 
-After the first packet the receiver tracks the timing of the remote and records only when the next packet is due. Both CPU cores share the decoding, which takes about 0.95 ms per packet at 500 Hz.
+The remote hops over 80 channels between 2400.4 and 2479.4 MHz. The receiver does not hop. It stays on 2440 MHz with its analog filter wide open and takes 16 million samples per second, so the whole band folds into one recording.
+
+![The five 16 MHz parts of the band fold into one recording](docs/folding.svg)
+
+The chip can record about 1 ms at a time. While it searches, it records at random times until it finds the start of a packet. After that it knows when the next packet is due, skips the preamble and records only the sync symbols and the data. That takes 0.7 ms at 500Hz and 1 ms at 333Hz Full. The error correction symbols at the end are not used. The ELRS checksum decides if a packet is valid.
+
+![A packet is sent, recorded and decoded before the next one has to be recorded](docs/timing.svg)
 
 The Wi-Fi radio's automatic gain changes in the middle of LoRa packets. With it, only about 72% of the packets were good, so the firmware sets the gain itself.
 
