@@ -12,6 +12,9 @@
 #include "esp_rom_sys.h"
 #include "rom/rtc.h"
 #include "soc/rtc_cntl_reg.h"
+#if CONFIG_IDF_TARGET_ESP32S2
+#include "soc/dport_reg.h"
+#endif
 #ifdef ELRS_AETR
 #define THROTTLE_CH 2 /* CH3 */
 #else
@@ -52,14 +55,18 @@ static void pad_watchdog(void *arg) { /* receiver loop stuck for 2 s: hard reset
 }
 static void pad_bootloader(void) {
     session = false; tud_disconnect(); vTaskDelay(pdMS_TO_TICKS(30)); /* let the second core go idle first */
+#if CONFIG_IDF_TARGET_ESP32S3
     CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL | RTC_CNTL_SW_USB_PHY_SEL | RTC_CNTL_USB_PAD_ENABLE);
+#else
+    REG_SET_BIT(DPORT_PERIP_RST_EN0_REG, DPORT_USB_RST); REG_CLR_BIT(DPORT_PERIP_RST_EN0_REG, DPORT_USB_RST); /* S2: the ROM loader needs a clean USB block */
+#endif
     REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT); esp_restart();
 }
 static void pad_init(void) {
     uint8_t m[6]; esp_read_mac(m, ESP_MAC_WIFI_STA); snprintf(pad_serial, sizeof pad_serial, "%02X%02X%02X%02X%02X%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
     for (int k = 0; k < 4; k++) pad_rep.ax[k] = k == THROTTLE_CH ? 0 : 1024;
     pad_dirty = true;
-    tinyusb_config_t c = {.port = TINYUSB_PORT_FULL_SPEED_0, .task = {.size = 4096, .priority = 6, .xCoreID = 1},
+    tinyusb_config_t c = {.port = TINYUSB_PORT_FULL_SPEED_0, .task = {.size = 4096, .priority = 6, .xCoreID = portNUM_PROCESSORS - 1},
         .descriptor = {.device = &pad_dev, .string = pad_str, .string_count = 6, .full_speed_config = pad_cfg}};
     ESP_ERROR_CHECK(tinyusb_driver_install(&c));
     temperature_sensor_config_t tc = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);

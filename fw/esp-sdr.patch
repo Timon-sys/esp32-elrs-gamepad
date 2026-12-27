@@ -25,10 +25,10 @@ index 1b19d83..0e41084 100644
 +endif()
  project(esp_sdr)
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
-index bb82010..b42dafb 100644
+index bb82010..698a0e1 100644
 --- a/main/CMakeLists.txt
 +++ b/main/CMakeLists.txt
-@@ -65,9 +65,16 @@ if(IDF_TARGET STREQUAL "esp32c61" OR IDF_TARGET STREQUAL "esp32s31")
+@@ -65,10 +65,23 @@ if(IDF_TARGET STREQUAL "esp32c61" OR IDF_TARGET STREQUAL "esp32s31")
      list(APPEND sources "common/burst_gain_table.c")
  endif()
  
@@ -39,14 +39,21 @@ index bb82010..b42dafb 100644
 +if(IDF_TARGET STREQUAL "esp32s3")
 +    list(APPEND sources "../../fw/elrs_dec.c")
 +endif()
++if(gamepad AND IDF_TARGET STREQUAL "esp32s2")
++    list(APPEND sources "../../fw/elrs_dec.c" "../../fw/elrs_int.c")
++endif()
  idf_component_register(SRCS "${receiver}" ${sources}
      LDFRAGMENTS ${fragments}
 -    PRIV_INCLUDE_DIRS "common" ${target_includes} "diagnostics"
 +    PRIV_INCLUDE_DIRS "../../fw" "common" ${target_includes} "diagnostics"
      REQUIRES ${dependencies})
++if(gamepad AND IDF_TARGET STREQUAL "esp32s2")
++    set_source_files_properties("../../fw/elrs_int.c" PROPERTIES COMPILE_OPTIONS "-O3")
++endif()
  
  # Regenerate at build time (not only CMake configure time). The embedded record
-@@ -114,3 +121,10 @@ endif()
+ # is also the artifact exporter's source of revision and UTC build time.
+@@ -114,3 +127,10 @@ endif()
  if(IDF_TARGET STREQUAL "esp32h2")
      target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=write_gain_mem")
  endif()
@@ -57,6 +64,32 @@ index bb82010..b42dafb 100644
 +        target_compile_definitions(${COMPONENT_LIB} PRIVATE ELRS_AETR=1)
 +    endif()
 +endif()
+diff --git a/main/targets/esp32s2/receiver.c b/main/targets/esp32s2/receiver.c
+index 19fafb3..7f8b476 100644
+--- a/main/targets/esp32s2/receiver.c
++++ b/main/targets/esp32s2/receiver.c
+@@ -208,6 +208,9 @@ static bool capture(unsigned n, unsigned divider, unsigned format) {
+ #define BURST_MAX_RATE 6
+ #include "burst_commands.h"
+ 
++#ifdef ELRS_GAMEPAD
++#include "elrs_s2.h"
++#endif
+ static void handle_command(char *line) {
+     if (burst_version_command(line)) return;
+     if (burst_gpio_command(line)) return;
+@@ -268,6 +271,11 @@ void app_main(void) {
+     ESP_ERROR_CHECK(esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE));
+     prepare_rx();
+     esp_log_level_set("*", ESP_LOG_NONE);
++#ifdef ELRS_GAMEPAD
++    pad_init();
++    frequency_mhz = 2440; rx_ready = false;
++    for (;;) s2_view_command("EIVIEW 0");
++#endif
+     /* USB may be unplugged when the host uses the UART bridge. */
+ 
+     burst_serial_init();
 diff --git a/main/targets/esp32s3/receiver.c b/main/targets/esp32s3/receiver.c
 index 6b042aa..c0c76f1 100644
 --- a/main/targets/esp32s3/receiver.c

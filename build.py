@@ -1,6 +1,6 @@
 """Builds the firmware. Run it inside an ESP-IDF shell (export.ps1 / export.sh already loaded).
 
-python build.py [--aetr]     result: release/elrs-gamepad-<order>.bin, flash it to address 0x0
+python build.py [--s2] [--aetr]     result: release/elrs-gamepad-[s2-]<order>.bin, flash it to address 0x0
 """
 import hashlib, io, os, pathlib, subprocess, sys, urllib.request, zipfile
 
@@ -34,16 +34,21 @@ if not TUSB.exists():
     zipfile.ZipFile(io.BytesIO(data)).extractall(TUSB)
 
 order = "aetr" if "--aetr" in sys.argv else "ater"
-build = SDR / f"build-{order}"
+chip = "esp32s2" if "--s2" in sys.argv else "esp32s3"
+name = f"s2-{order}" if chip == "esp32s2" else order
+defaults = "sdkconfig.defaults.esp32s3;../fw/sdkconfig.gamepad"
+if chip == "esp32s2":
+    defaults = "sdkconfig.defaults;sdkconfig.defaults.esp32s2;../fw/sdkconfig.gamepad;../fw/sdkconfig.gamepad_s2"
+build = SDR / f"build-{name}"
 if not (build / "build.ninja").exists():
-    run("cmake", "-G", "Ninja", "-B", build, "-D", "IDF_TARGET=esp32s3", "-D", f"SDKCONFIG={(build / 'sdkconfig').as_posix()}",
+    run("cmake", "-G", "Ninja", "-B", build, "-D", f"IDF_TARGET={chip}", "-D", f"SDKCONFIG={(build / 'sdkconfig').as_posix()}",
         "-D", "ELRS_GAMEPAD=ON", "-D", f"ELRS_AETR={'ON' if order == 'aetr' else 'OFF'}",
-        "-D", "SDKCONFIG_DEFAULTS=sdkconfig.defaults.esp32s3;../fw/sdkconfig.gamepad", ".", cwd=SDR)
+        "-D", f"SDKCONFIG_DEFAULTS={defaults}", ".", cwd=SDR)
 run("cmake", "--build", build, cwd=SDR)
-out = ROOT / "release" / f"elrs-gamepad-{order}.bin"
+out = ROOT / "release" / f"elrs-gamepad-{name}.bin"
 out.parent.mkdir(exist_ok=True)
 python = sys.executable
 if env := os.environ.get("IDF_PYTHON_ENV_PATH"):  # esptool lives in the ESP-IDF Python environment
     python = next(p for p in (pathlib.Path(env) / "Scripts/python.exe", pathlib.Path(env) / "bin/python") if p.exists())
-run(python, "-m", "esptool", "--chip", "esp32s3", "merge-bin", "-o", out, "@flash_args", cwd=build)
+run(python, "-m", "esptool", "--chip", chip, "merge-bin", "-o", out, "@flash_args", cwd=build)
 print("Done:", out)

@@ -1,0 +1,4 @@
+# the receiver loop never lets the idle task run; gamepad.h has its own watchdog
+# CONFIG_ESP_TASK_WDT_EN is not set
+# CONFIG_ESP_SDR_UART_ENABLED is not set
+CONFIG_ESP32S2_INSTRUCTION_CACHE_16KB=y
